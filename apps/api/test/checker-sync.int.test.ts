@@ -169,6 +169,28 @@ describe("live status", () => {
     });
   });
 
+  it("uses it for a single monitor too, and keeps it from other users", async () => {
+    const { id } = await createMonitor();
+    checker.live.set(id, {
+      monitorId: id,
+      status: "failing",
+      lastCheckedAt: "2026-11-01T12:05:00.000Z",
+      lastLatencyMs: 120,
+    });
+    const own = await alice.request({ method: "GET", url: `/v1/monitors/${id}` });
+    expect(own.json()).toMatchObject({
+      status: "failing",
+      statusSource: "live",
+      lastLatencyMs: 120,
+    });
+
+    // The checker is asked before ownership is known; its answer must not reach anyone else.
+    const mallory = await signUp(app, "mallory@example.com");
+    const other = await mallory.request({ method: "GET", url: `/v1/monitors/${id}` });
+    expect(other.statusCode).toBe(404);
+    expect(other.body).not.toContain("failing");
+  });
+
   it("falls back to the last stored status when the checker is down", async () => {
     const { id } = await createMonitor();
     await prisma.monitor.update({ where: { id }, data: { lastStatus: "up" } });
