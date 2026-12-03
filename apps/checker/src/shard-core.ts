@@ -27,6 +27,11 @@ export type ShardDeps = CheckDeps & {
   log: (entry: Record<string, unknown>) => void;
   /** Tells the status pages of these monitors to refresh their incident lists. */
   refreshStatusPages?: (monitorIds: string[]) => Promise<void>;
+  /**
+   * Flushes this shard's object from before it moved (src/placement.ts) and returns how many
+   * results it wrote. Called once, at the first successful flush.
+   */
+  drainLegacy?: () => Promise<number>;
 };
 
 type AlertRow = {
@@ -188,8 +193,8 @@ export class ShardCore {
       // Incidents go to Postgres now; check results wait for the hourly flush. Each write is
       // a subrequest, so only what's left of this invocation's 50 is used.
       const isFlushTick = new Date(scheduledTime).getUTCMinutes() === 0;
-      let spare =
-        SUBREQUESTS_PER_INVOCATION - results.length - (isFlushTick ? FLUSH_QUERIES : 0) - 1;
+      const flushCalls = FLUSH_QUERIES + (this.needsDrain() ? 1 : 0);
+      let spare = SUBREQUESTS_PER_INVOCATION - results.length - (isFlushTick ? flushCalls : 0) - 1;
       const incidentEventsWritten = await this.writeEvents(
         Math.min(MAX_EVENT_WRITES_PER_TICK, spare),
       );
@@ -503,6 +508,8 @@ export class ShardCore {
 
   /** Writes buffered results and latest statuses to Postgres, then reconciles config. */
   async flush(): Promise<{ flushed: number }> {
+    // First, so this shard's newer statuses are written after the old object's.
+    if (this.needsDrain()) await this.drainLegacy();
     const ticks = this.sql.all<{ tick_at: string; results: string }>(
       `SELECT tick_at, results FROM buffer ORDER BY tick_at`,
     );
@@ -526,6 +533,25 @@ export class ShardCore {
     }
     this.deps.log({ msg: "flushed", shard: this.deps.shard, rows: rows.length });
     return { flushed: rows.length };
+  }
+
+  private needsDrain(): boolean {
+    return Boolean(this.deps.drainLegacy) && !this.meta("legacy_drained_at");
+  }
+
+  /** A failure is logged and retried at the next flush; this shard's own flush goes ahead. */
+  private async drainLegacy(): Promise<void> {
+    try {
+      const rows = (await this.deps.drainLegacy?.()) ?? 0;
+      this.setMeta("legacy_drained_at", new Date(this.deps.now()).toISOString());
+      this.deps.log({ msg: "drained previous shard object", shard: this.deps.shard, rows });
+    } catch (error) {
+      this.deps.log({
+        msg: "draining previous shard object failed",
+        shard: this.deps.shard,
+        error: String(error),
+      });
+    }
   }
 
   private async reconcile(db: CheckerDb): Promise<void> {

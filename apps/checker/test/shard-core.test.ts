@@ -180,6 +180,42 @@ describe("ShardCore.flush", () => {
     expect(core.pendingResults()).toBe(0);
   });
 
+  it("drains the shard's previous object once, before its own writes", async () => {
+    const db = fakeDb([monitor({ id: idFor(1) })]);
+    const { core, deps, log } = setup({ db });
+    const order: string[] = [];
+    deps.drainLegacy = vi.fn(() => {
+      order.push(`drain, results so far: ${db.state.results.length}`);
+      return Promise.resolve(7);
+    });
+    await core.tick(TICK);
+    await core.tick(HOURLY);
+    await core.tick(HOURLY + 3_600_000);
+    expect(deps.drainLegacy).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["drain, results so far: 0"]);
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "drained previous shard object", rows: 7 }),
+    );
+  });
+
+  it("retries a failed drain at the next flush without holding up its own", async () => {
+    const db = fakeDb([monitor({ id: idFor(1) })]);
+    const { core, deps, log } = setup({ db });
+    deps.drainLegacy = vi
+      .fn<() => Promise<number>>()
+      .mockRejectedValueOnce(new Error("object unreachable"))
+      .mockResolvedValueOnce(0);
+    await core.tick(TICK);
+    await core.flush();
+    expect(db.state.results).toHaveLength(1);
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: "draining previous shard object failed" }),
+    );
+    await core.flush();
+    await core.flush();
+    expect(deps.drainLegacy).toHaveBeenCalledTimes(2);
+  });
+
   it("reconciles config after flushing", async () => {
     const db = fakeDb([monitor({ id: idFor(1) })]);
     const { core } = setup({ db });
@@ -277,6 +313,16 @@ describe("ShardCore incidents", () => {
     const result = await core.tick(HOURLY);
     expect(result).toMatchObject({ checked: 40, incidentEventsWritten: 6 });
     expect(core.pendingEvents()).toHaveLength(34);
+  });
+
+  it("keeps a subrequest for the drain while one is still due", async () => {
+    const db = fakeDb();
+    const { core, seed, deps } = setup({ db, status: 503 });
+    deps.drainLegacy = () => Promise.resolve(0);
+    seed(...Array.from({ length: 40 }, (_, i) => monitor({ id: idFor(i), failureThreshold: 1 })));
+    // 40 checks + 3 flush queries + 1 drain leaves 5 writes (50 - 40 - 4 - 1).
+    const result = await core.tick(HOURLY);
+    expect(result).toMatchObject({ checked: 40, incidentEventsWritten: 5 });
   });
 
   it("resolves an open incident as paused, and resets state, when the monitor is paused", async () => {

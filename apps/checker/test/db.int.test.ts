@@ -117,6 +117,24 @@ describe("CheckerDb against Postgres", () => {
     });
   });
 
+  it("never replaces a newer status with an older one", async () => {
+    await db.updateStatuses([
+      { monitorId: MONITOR_A, status: "up", checkedAt: "2026-11-01T12:10:00.000Z" },
+    ]);
+    // A drained old shard object reporting what it last saw, before the move.
+    await db.updateStatuses([
+      { monitorId: MONITOR_A, status: "down", checkedAt: "2026-11-01T12:05:00.000Z" },
+    ]);
+    const { rows } = await admin.query(
+      `SELECT last_status::text, last_checked_at FROM monitors WHERE id = $1`,
+      [MONITOR_A],
+    );
+    expect(rows[0]).toEqual({
+      last_status: "up",
+      last_checked_at: new Date("2026-11-01T12:10:00.000Z"),
+    });
+  });
+
   it("does nothing for empty batches", async () => {
     await db.insertResults([]);
     await db.updateStatuses([]);

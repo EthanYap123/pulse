@@ -138,6 +138,31 @@ export class SnapshotStore {
     sql.run(
       `CREATE TABLE IF NOT EXISTS snapshots (project_id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, data TEXT NOT NULL)`,
     );
+    sql.run(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+  }
+
+  /**
+   * Like `get`, but a store that has never held every project (a new object, see
+   * src/placement.ts) is built first, so its status pages don't vanish until the hourly job.
+   * If building fails, the page is treated as missing and the next read tries again.
+   */
+  async getOrBuild(
+    slug: string,
+    buildAll: () => Promise<StatusSnapshot[]>,
+  ): Promise<StatusSnapshot | null> {
+    if (!this.isBuilt()) {
+      try {
+        this.replaceAll(await buildAll());
+      } catch {
+        return null;
+      }
+    }
+    return this.get(slug);
+  }
+
+  /** True once `replaceAll` has run: the store has held every public project at least once. */
+  isBuilt(): boolean {
+    return this.sql.all(`SELECT 1 FROM meta WHERE key = 'built_at'`).length > 0;
   }
 
   get(slug: string): StatusSnapshot | null {
@@ -149,9 +174,13 @@ export class SnapshotStore {
   }
 
   /** Replaces every snapshot: projects that are gone or now private disappear. */
-  replaceAll(snapshots: StatusSnapshot[]): void {
+  replaceAll(snapshots: StatusSnapshot[], now = Date.now()): void {
     this.sql.run(`DELETE FROM snapshots`);
     for (const s of snapshots) this.put(s);
+    this.sql.run(
+      `INSERT OR REPLACE INTO meta (key, value) VALUES ('built_at', ?)`,
+      new Date(now).toISOString(),
+    );
   }
 
   /** Refreshes some projects. One that came back with no snapshot was deleted or made private. */

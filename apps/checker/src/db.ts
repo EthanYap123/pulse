@@ -83,7 +83,9 @@ const UPDATE_STATUSES = `
 UPDATE monitors
 SET last_status = u.status::monitor_status, last_checked_at = u.checked_at
 FROM unnest($1::uuid[], $2::text[], $3::timestamptz[]) AS u(id, status, checked_at)
-WHERE monitors.id = u.id`;
+WHERE monitors.id = u.id
+  -- An older answer (a slow retry, a drained old shard) never replaces a newer one.
+  AND (monitors.last_checked_at IS NULL OR monitors.last_checked_at <= u.checked_at)`;
 
 const LOAD_SHARD = `
 SELECT id, shard, url, method::text AS method, expected_status_min, expected_status_max,
