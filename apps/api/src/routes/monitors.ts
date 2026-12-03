@@ -1,6 +1,7 @@
 import {
   LIMITS,
   monitorInputSchema,
+  shardFor,
   monitorPatchSchema,
   uptimePct,
   type CheckerMonitor,
@@ -95,10 +96,18 @@ export function monitorRoutes(
     return rows.map((m) => toMonitor(m, live?.get(m.id)));
   }
 
+  /**
+   * One monitor with its live status. The shard follows from the id, so the checker is asked
+   * while the row loads rather than after it (docs/PERFORMANCE.md). Its answer is only used
+   * once the row proves the monitor belongs to this user.
+   */
   async function current(userId: string, id: string) {
-    const monitor = await repos.monitors.get(userId, id);
+    const [monitor, live] = await Promise.all([
+      repos.monitors.get(userId, id),
+      checker ? checker.live([{ id, shard: shardFor(id) }]) : null,
+    ]);
     if (!monitor) throw notFound();
-    return (await withLive([monitor]))[0]!;
+    return toMonitor(monitor, live?.get(id));
   }
 
   /** Pushes the stored config to the checker after a change. */

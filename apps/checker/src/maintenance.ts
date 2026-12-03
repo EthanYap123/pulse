@@ -26,7 +26,7 @@ export async function runHourly(
   } catch (error) {
     log({ msg: "rollups failed; nothing deleted this hour", error: String(error) });
   }
-  store.replaceAll(buildSnapshots(await db.loadStatusData(null), now));
+  store.replaceAll(buildSnapshots(await db.loadStatusData(null), now), now);
   log({ msg: "hourly maintenance", ...summary });
   return summary;
 }

@@ -16,6 +16,7 @@ export default defineConfig({
         "src/snapshots.ts",
         "src/do-sql.ts",
         "src/index.ts",
+        "src/stubs.ts",
         "src/env.ts",
         "src/types/**",
       ],

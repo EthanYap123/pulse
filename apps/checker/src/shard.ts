@@ -5,6 +5,8 @@ import { connectDb } from "./db.js";
 import { doSql } from "./do-sql.js";
 import type { Env } from "./env.js";
 import { ShardCore, type TickResult } from "./shard-core.js";
+import { legacyShardName } from "./placement.js";
+import { legacyShardStub, snapshotsStub } from "./stubs.js";
 
 const log = (entry: Record<string, unknown>) => console.log(JSON.stringify(entry));
 
@@ -21,15 +23,21 @@ export class Shard extends DurableObject<Env> {
     if (shard !== undefined) storage.kv.put("shard", shard);
     this.core ??= (async () => {
       const decrypt = this.env.ENCRYPTION_KEY ? await createDecrypt(this.env.ENCRYPTION_KEY) : null;
+      const index = storage.kv.get<number>("shard") ?? 0;
+      // Only a moved shard drains its old object. The old object, the same class, must not
+      // try to drain itself.
+      const isLegacy = this.ctx.id.equals(this.env.SHARD.idFromName(legacyShardName(index)));
       return new ShardCore(doSql(storage), {
-        shard: storage.kv.get<number>("shard") ?? 0,
+        shard: index,
         fetch: (input, init) => fetch(input, init),
         now: () => Date.now(),
         openDb: () => connectDb(this.env.DB_DRIVER, this.env.DATABASE_URL),
         decrypt,
         log,
-        refreshStatusPages: (ids) =>
-          this.env.SNAPSHOTS.get(this.env.SNAPSHOTS.idFromName("all")).refreshMonitors(ids),
+        refreshStatusPages: (ids) => snapshotsStub(this.env).refreshMonitors(ids),
+        drainLegacy: isLegacy
+          ? undefined
+          : async () => (await legacyShardStub(this.env, index).flush(index)).flushed,
       });
     })();
     return this.core;

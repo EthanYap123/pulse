@@ -1,5 +1,5 @@
 import type { LiveStatus } from "@pulse/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   SnapshotStore,
   buildSnapshots,
@@ -180,5 +180,44 @@ describe("SnapshotStore", () => {
     store.replaceProjects([PROJECT], []); // came back empty: private or deleted
     expect(store.get("new-name")).toBeNull();
     expect(store.get("other")).not.toBeNull();
+  });
+});
+
+describe("SnapshotStore.getOrBuild", () => {
+  const snapshot = (slug: string) =>
+    ({ projectId: `id-${slug}`, project: { slug } }) as unknown as StatusSnapshot;
+
+  it("builds a new store once, then reads from it", async () => {
+    const store = new SnapshotStore(memorySql());
+    expect(store.isBuilt()).toBe(false);
+    const buildAll = vi.fn(() => Promise.resolve([snapshot("acme")]));
+    expect(await store.getOrBuild("acme", buildAll)).toMatchObject({ project: { slug: "acme" } });
+    expect(await store.getOrBuild("other", buildAll)).toBeNull();
+    expect(buildAll).toHaveBeenCalledTimes(1);
+    expect(store.isBuilt()).toBe(true);
+  });
+
+  it("doesn't rebuild a store the hourly job has filled, even with no public projects", async () => {
+    const store = new SnapshotStore(memorySql());
+    store.replaceAll([]);
+    const buildAll = vi.fn(() => Promise.resolve([snapshot("acme")]));
+    expect(await store.getOrBuild("acme", buildAll)).toBeNull();
+    expect(buildAll).not.toHaveBeenCalled();
+  });
+
+  it("treats the page as missing while Postgres is unreachable, and tries again next time", async () => {
+    const store = new SnapshotStore(memorySql());
+    const buildAll = vi
+      .fn<() => Promise<StatusSnapshot[]>>()
+      .mockRejectedValueOnce(new Error("database down"))
+      .mockResolvedValueOnce([snapshot("acme")]);
+    expect(await store.getOrBuild("acme", buildAll)).toBeNull();
+    expect(await store.getOrBuild("acme", buildAll)).not.toBeNull();
+  });
+
+  it("a partial refresh doesn't count as built", () => {
+    const store = new SnapshotStore(memorySql());
+    store.replaceProjects(["id-acme"], [snapshot("acme")]);
+    expect(store.isBuilt()).toBe(false);
   });
 });

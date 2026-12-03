@@ -1,17 +1,10 @@
 import { LIMITS } from "@pulse/shared";
 import type { Env } from "./env.js";
 import { createRouter } from "./routes.js";
+import { shardStub, snapshotsStub } from "./stubs.js";
 
 export { Shard } from "./shard.js";
 export { Snapshots } from "./snapshots.js";
-
-function shardStub(env: Env, index: number) {
-  return env.SHARD.get(env.SHARD.idFromName(`shard-${index}`));
-}
-
-function snapshotsStub(env: Env) {
-  return env.SNAPSHOTS.get(env.SNAPSHOTS.idFromName("all"));
-}
 
 export default {
   fetch(request: Request, env: Env): Promise<Response> {

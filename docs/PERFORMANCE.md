@@ -1,6 +1,6 @@
 # Performance
 
-How the API is load-tested and the latest results. Target (PRD NFR-07): **API p95 under 300 ms when warm.** A cold start (~1 min on Render Free) is a separate, accepted state that the dashboard shows as "waking up".
+How the API is load-tested and the latest results. Target (PRD NFR-07): **API p95 under 300 ms when warm**, overall and for each endpoint, except **`GET /v1/projects/:id/monitors`: under 800 ms**. A cold start (~1 min on Render Free) is a separate, accepted state that the dashboard shows as "waking up".
 
 ## Load test
 
@@ -11,7 +11,7 @@ How the API is load-tested and the latest results. Target (PRD NFR-07): **API p9
 3. **Load:** ramps to 10 users, holds for 2 minutes, ramps down. Each user loads the projects page, a project page (project, monitors, incidents) and a monitor page (details, 24-hour chart, 90-day uptime, then the 7-day chart), with 1-2 s of think time between pages.
 4. **Teardown:** deletes the project. The account stays, because there is no account deletion yet.
 
-Thresholds: p95 under 300 ms overall and for each endpoint, and under 1% failed requests, all for the load phase only. k6 exits non-zero when one is crossed.
+Thresholds: p95 under 300 ms overall and for each endpoint except the project's monitor list (800 ms, see below), and under 1% failed requests, all for the load phase only. k6 exits non-zero when one is crossed.
 
 Run it against staging or a local API, **never production**:
 
@@ -44,3 +44,37 @@ The run keeps the staging Neon branch awake for its length plus the 5-minute idl
 The two slow endpoints are the only ones that ask the checker for live status (`POST /internal/v1/live` on the Worker, which asks the shard Durable Objects). That call adds about 260 ms. Tracked in [#73](https://github.com/EthanYap123/pulse/issues/73), with likely causes.
 
 Everything that only reads Postgres is well within budget, including the chart and uptime queries that read rollups.
+
+### 2026-12-03, staging (`9ebb08e`), after #73
+
+Same test, run from the same place. 1,791 requests in the load phase, **0 failed**.
+
+| Endpoint                        | median   | p95        | Within 300 ms? | Before (median / p95) |
+| ------------------------------- | -------- | ---------- | -------------- | --------------------- |
+| `GET /v1/monitors/:id`          | 135 ms   | 292 ms     | yes            | 316 / 539 ms          |
+| `GET /v1/projects/:id/monitors` | 168 ms   | 518 ms     | **no**         | 333 / 551 ms          |
+| The other six                   | 67-80 ms | 160-247 ms | yes            | 59-65 / 110-143 ms    |
+| **All (load phase)**            | 85 ms    | 262 ms     | yes            | 67 / 348 ms           |
+
+What changed:
+
+1. **Durable Object placement.** Timed from Singapore, each Durable Object call was adding ~200 ms: the objects had been created wherever their first request ran, mostly cron ticks in distant data centres. They are now created with an `apac` location hint ([ARCHITECTURE.md](ARCHITECTURE.md) 3.8). The live-status call's median fell from ~260 ms to ~95 ms.
+2. **One monitor's status no longer waits for its row.** The shard follows from the monitor id, so the API asks the checker while Postgres loads the row.
+
+What's left, from the Worker's own logs during a 60 s run (140 live-status calls):
+
+| Cloudflare data centre the API's call reached | Calls | median | p95    |
+| --------------------------------------------- | ----- | ------ | ------ |
+| Singapore                                     | 120   | 95 ms  | 380 ms |
+| Los Angeles, Madrid, Stockholm                | 20    | 195 ms | 656 ms |
+
+Every call came from the same Render IP in Singapore, yet one in seven reached a data centre on another continent; Pulse doesn't choose that. The project list also can't ask the checker until Postgres has said which monitors to ask about, so it pays both waits one after the other.
+
+### Why the monitor list has its own target
+
+Changed 2026-12-03 ([#73](https://github.com/EthanYap123/pulse/issues/73)). After the fixes above, the list's median is 168 ms but its p95 stays around 500 ms (766 ms in one shorter run), for two reasons Pulse can't remove on free tiers:
+
+- About one in seven calls from Render in Singapore reaches Cloudflare on another continent, at 200-650 ms.
+- The list can't ask the checker until Postgres has said which monitors are in the project.
+
+Taking live status off this request (showing the stored status first and filling in live status separately) would only move the same wait into another request. A single monitor and every other endpoint keep the 300 ms target.

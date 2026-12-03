@@ -12,8 +12,15 @@ import { SnapshotStore, buildSnapshots, type StatusSnapshot } from "./status.js"
 export class Snapshots extends DurableObject<Env> {
   private readonly store = new SnapshotStore(doSql(this.ctx.storage));
 
-  get(slug: string): StatusSnapshot | null {
-    return this.store.get(slug);
+  get(slug: string): Promise<StatusSnapshot | null> {
+    return this.store.getOrBuild(slug, async () => {
+      const db = await connectDb(this.env.DB_DRIVER, this.env.DATABASE_URL);
+      try {
+        return buildSnapshots(await db.loadStatusData(null), Date.now());
+      } finally {
+        await db.close();
+      }
+    });
   }
 
   /**
