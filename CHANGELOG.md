@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format follows
 - The checker's Durable Objects are created in Asia-Pacific, close to the API, so live status on the dashboard is about 200 ms faster. The first deploy moves them: each shard flushes its old object once, and status pages rebuild themselves on first view.
 - A single monitor's live status is fetched alongside its database row instead of after it.
 - An older monitor status can no longer replace a newer one in Postgres.
+- NFR-07: a project's monitor list, which waits on Postgres and then the checker, now has an 800 ms p95 target; every other endpoint keeps 300 ms. See `docs/PERFORMANCE.md`.
 
 ### Security
 
