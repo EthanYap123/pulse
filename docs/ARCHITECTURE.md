@@ -189,6 +189,16 @@ A monitor makes Pulse send requests to a URL its owner chose, so the URL must no
 
 The checker doesn't resolve hostnames again before each check: a DNS-over-HTTPS lookup would cost a subrequest per check, halving the checks a shard can run per tick (see COSTS.md), for no gain over step 3. Redirects aren't followed (3.2), so a public URL can't bounce a check to a private one either.
 
+### 3.8 Where the Durable Objects live
+
+Cloudflare creates a Durable Object close to the request that first uses it and never moves it. Pulse's first objects were mostly created by cron ticks, which can run anywhere, so each live-status call paid ~200 ms per object ([#73](https://github.com/EthanYap123/pulse/issues/73)). Objects are now created with an `apac` location hint, close to the API and most users (`apps/checker/src/placement.ts`). A hint only applies when an object is created, so moving meant new names:
+
+- Each new shard flushes its old object once, at its own first hourly flush, so no buffered results are lost. A status written by the old object never overwrites a newer one.
+- The new snapshots object builds itself from Postgres on its first read, so status pages don't disappear until the next hourly job.
+- The old objects are never called again after that. They hold a few kilobytes each.
+
+The hint picks a region, not a city: measured from Singapore, a call to the objects takes ~95 ms ([PERFORMANCE.md](PERFORMANCE.md)).
+
 ## 4. Multi-tenancy and data access
 
 - Shared database, shared schema; every tenant-owned row is reachable from `projects.owner_id`. The API scopes every query by the authenticated user. See [ADR-0003](adr/0003-multi-tenancy.md).

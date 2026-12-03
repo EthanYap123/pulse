@@ -44,3 +44,28 @@ The run keeps the staging Neon branch awake for its length plus the 5-minute idl
 The two slow endpoints are the only ones that ask the checker for live status (`POST /internal/v1/live` on the Worker, which asks the shard Durable Objects). That call adds about 260 ms. Tracked in [#73](https://github.com/EthanYap123/pulse/issues/73), with likely causes.
 
 Everything that only reads Postgres is well within budget, including the chart and uptime queries that read rollups.
+
+### 2026-12-03, staging (`9ebb08e`), after #73
+
+Same test, run from the same place. 1,791 requests in the load phase, **0 failed**.
+
+| Endpoint                        | median   | p95        | Within 300 ms? | Before (median / p95) |
+| ------------------------------- | -------- | ---------- | -------------- | --------------------- |
+| `GET /v1/monitors/:id`          | 135 ms   | 292 ms     | yes            | 316 / 539 ms          |
+| `GET /v1/projects/:id/monitors` | 168 ms   | 518 ms     | **no**         | 333 / 551 ms          |
+| The other six                   | 67-80 ms | 160-247 ms | yes            | 59-65 / 110-143 ms    |
+| **All (load phase)**            | 85 ms    | 262 ms     | yes            | 67 / 348 ms           |
+
+What changed:
+
+1. **Durable Object placement.** Timed from Singapore, each Durable Object call was adding ~200 ms: the objects had been created wherever their first request ran, mostly cron ticks in distant data centres. They are now created with an `apac` location hint ([ARCHITECTURE.md](ARCHITECTURE.md) 3.8). The live-status call's median fell from ~260 ms to ~95 ms.
+2. **One monitor's status no longer waits for its row.** The shard follows from the monitor id, so the API asks the checker while Postgres loads the row.
+
+What's left, from the Worker's own logs during a 60 s run (140 live-status calls):
+
+| Cloudflare data centre the API's call reached | Calls | median | p95    |
+| --------------------------------------------- | ----- | ------ | ------ |
+| Singapore                                     | 120   | 95 ms  | 380 ms |
+| Los Angeles, Madrid, Stockholm                | 20    | 195 ms | 656 ms |
+
+Every call came from the same Render IP in Singapore, yet one in seven reached a data centre on another continent; Pulse doesn't choose that. The project list also can't ask the checker until Postgres has said which monitors to ask about, so it pays both waits one after the other.

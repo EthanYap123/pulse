@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The checker's Durable Objects are created in Asia-Pacific, close to the API, so live status on the dashboard is about 200 ms faster. The first deploy moves them: each shard flushes its old object once, and status pages rebuild themselves on first view.
+- A single monitor's live status is fetched alongside its database row instead of after it.
+- An older monitor status can no longer replace a newer one in Postgres.
+
 ### Security
 
 - Monitor URLs whose hostnames resolve to private, loopback, link-local or metadata addresses are rejected when a monitor is created or its URL changes. Documentation, 6to4 and IPv4-compatible ranges are now blocked too. See `docs/ARCHITECTURE.md` 3.7.
