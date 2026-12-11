@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Rate limits (NFR-08): 5 sign-ups or sign-ins a minute per visitor, 10 sign-in attempts per account in 15 minutes, 30 session refreshes a minute, 60 auth requests a minute per connecting address, and 60 changes a minute per user. Past a limit the API answers 429 with `Retry-After`. See `docs/API.md`.
 - Monitor URLs whose hostnames resolve to private, loopback, link-local or metadata addresses are rejected when a monitor is created or its URL changes. Documentation, 6to4 and IPv4-compatible ranges are now blocked too. See `docs/ARCHITECTURE.md` 3.7.
 
 ### Added

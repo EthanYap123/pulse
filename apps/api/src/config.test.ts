@@ -18,7 +18,15 @@ describe("loadConfig", () => {
       commit: "unknown",
       cookie: { path: "/api/v1/auth", secure: false },
       checker: null,
+      rateLimits: true,
     });
+  });
+
+  it("turns rate limits off only outside production", () => {
+    expect(loadConfig({ ...base, RATE_LIMITS: "off" }).rateLimits).toBe(false);
+    expect(() => loadConfig({ ...base, RATE_LIMITS: "off", NODE_ENV: "production" })).toThrow(
+      /RATE_LIMITS/,
+    );
   });
 
   it("uses Secure cookies in production", () => {

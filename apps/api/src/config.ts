@@ -19,6 +19,8 @@ const envSchema = z.object({
   /** Checker Worker base URL and the secret shared with it. Without them, sync is off. */
   CHECKER_URL: z.preprocess(emptyToUndefined, z.url().optional()),
   CHECKER_HMAC_SECRET: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
+  /** "off" turns rate limits off, for the E2E suite. Refused in production. */
+  RATE_LIMITS: z.enum(["on", "off"]).default("on"),
 });
 
 export type Config = {
@@ -30,6 +32,7 @@ export type Config = {
   commit: string;
   cookie: { path: string; secure: boolean };
   checker: { url: string; secret: string } | null;
+  rateLimits: boolean;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -39,6 +42,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error(`Invalid environment:\n  ${problems.join("\n  ")}`);
   }
   const e = parsed.data;
+  if (e.RATE_LIMITS === "off" && e.NODE_ENV === "production") {
+    throw new Error("Invalid environment:\n  RATE_LIMITS=off is not allowed in production");
+  }
   if (Boolean(e.CHECKER_URL) !== Boolean(e.CHECKER_HMAC_SECRET)) {
     throw new Error(
       "Invalid environment:\n  Set both CHECKER_URL and CHECKER_HMAC_SECRET, or neither",
@@ -57,5 +63,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       e.CHECKER_URL && e.CHECKER_HMAC_SECRET
         ? { url: e.CHECKER_URL, secret: e.CHECKER_HMAC_SECRET }
         : null,
+    rateLimits: e.RATE_LIMITS === "on",
   };
 }

@@ -6,6 +6,7 @@ import type { Config } from "./config.js";
 import { createCipher } from "./crypto.js";
 import type { PrismaClient } from "./db.js";
 import { registerErrorHandling } from "./errors.js";
+import { createRateLimiter } from "./rate-limits.js";
 import { createRepositories } from "./repositories/index.js";
 import { dnsLookup, type LookupHost } from "./resolve.js";
 import { authRoutes } from "./routes/auth.js";
@@ -46,6 +47,7 @@ export function buildApp({
   app.decorateRequest("userId", "");
   void app.register(cookie);
   registerErrorHandling(app);
+  const limits = createRateLimiter(app, config.rateLimits);
 
   // Liveness for Render and the Docker HEALTHCHECK. Must not touch the database:
   // frequent probes would keep Neon awake and use up its compute hours.
@@ -63,11 +65,12 @@ export function buildApp({
     }
   });
 
-  authRoutes(app, repos, config);
+  authRoutes(app, repos, config, limits);
 
   // Everything registered in here needs a valid access token.
   void app.register((scope, _opts, done) => {
     scope.addHook("preHandler", requireAuth(config.jwtSecret));
+    scope.addHook("preHandler", limits.writes);
     projectRoutes(scope, repos, checker);
     monitorRoutes(scope, repos, checker, options.lookupHost ?? dnsLookup);
     incidentRoutes(scope, repos, checker);
