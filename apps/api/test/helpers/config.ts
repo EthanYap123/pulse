@@ -10,4 +10,6 @@ export const testConfig: Config = {
   commit: "test",
   cookie: { path: "/api/v1/auth", secure: false },
   checker: null,
+  // Most tests sign up several users quickly. rate-limits.int.test.ts turns them on.
+  rateLimits: false,
 };

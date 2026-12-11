@@ -24,6 +24,9 @@ export const apiEnv = {
   ENCRYPTION_KEY,
   CHECKER_URL,
   CHECKER_HMAC_SECRET: HMAC_SECRET,
+  // Every test signs up from the same address, well past 5 a minute. The limits have
+  // integration tests of their own (apps/api/test/rate-limits.int.test.ts).
+  RATE_LIMITS: "off",
 };
 
 export const checkerVars = {

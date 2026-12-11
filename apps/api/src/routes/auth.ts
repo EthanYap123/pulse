@@ -10,6 +10,7 @@ import {
 } from "../auth/tokens.js";
 import type { Config } from "../config.js";
 import { AppError, unauthenticated } from "../errors.js";
+import type { RateLimiter } from "../rate-limits.js";
 import type { Repositories } from "../repositories/index.js";
 import type { UserRecord } from "../repositories/users.js";
 
@@ -19,7 +20,12 @@ function toUser(user: UserRecord) {
   return { id: user.id, email: user.email, createdAt: user.createdAt.toISOString() };
 }
 
-export function authRoutes(app: FastifyInstance, repos: Repositories, config: Config): void {
+export function authRoutes(
+  app: FastifyInstance,
+  repos: Repositories,
+  config: Config,
+  limits: RateLimiter,
+): void {
   const cookieOptions = {
     httpOnly: true,
     secure: config.cookie.secure,
@@ -49,7 +55,7 @@ export function authRoutes(app: FastifyInstance, repos: Repositories, config: Co
     return signAccessToken(userId, config.jwtSecret);
   }
 
-  app.post("/v1/auth/signup", async (request, reply) => {
+  app.post("/v1/auth/signup", { preHandler: limits.signup }, async (request, reply) => {
     const { email, password } = credentialsSchema.parse(request.body);
     const user = await repos.users.create(email, await hashPassword(password));
     if (!user) {
@@ -61,7 +67,7 @@ export function authRoutes(app: FastifyInstance, repos: Repositories, config: Co
     return reply.code(201).send({ user: toUser(user), accessToken });
   });
 
-  app.post("/v1/auth/login", async (request, reply) => {
+  app.post("/v1/auth/login", { preHandler: limits.login }, async (request, reply) => {
     const { email, password } = loginSchema.parse(request.body);
     const user = await repos.users.findByEmail(email);
     const ok = user
@@ -74,7 +80,7 @@ export function authRoutes(app: FastifyInstance, repos: Repositories, config: Co
     return { user: toUser(user), accessToken };
   });
 
-  app.post("/v1/auth/refresh", async (request, reply) => {
+  app.post("/v1/auth/refresh", { preHandler: limits.refresh }, async (request, reply) => {
     const presented = request.cookies[REFRESH_COOKIE];
     if (!presented) throw unauthenticated("No session");
 

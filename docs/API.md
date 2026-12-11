@@ -43,6 +43,26 @@ Two HTTP surfaces exist:
 | 429    | `rate_limited`        | Too many requests (`Retry-After` header)                                  |
 | 502    | `checker_unavailable` | Live status couldn't be fetched (response still includes last known data) |
 
+### Rate limits
+
+Past a limit the API answers `429 rate_limited` with a `Retry-After` header (seconds) and a `retryAfter` field. Counters are kept in memory on the one API instance, so a restart resets them. Values are in `apps/api/src/rate-limits.ts`.
+
+| Applies to                                        | Counted per   | Limit            |
+| ------------------------------------------------- | ------------- | ---------------- |
+| `POST /v1/auth/signup`, `POST /v1/auth/login`     | visitor IP    | 5 a minute       |
+| `POST /v1/auth/login`                             | email address | 10 in 15 minutes |
+| `POST /v1/auth/refresh`                           | visitor IP    | 30 a minute      |
+| All three auth routes together                    | connecting IP | 60 a minute      |
+| Every `POST`, `PATCH` and `DELETE` when signed in | user          | 60 a minute      |
+
+Which address is which was measured on staging (2026-12-12):
+
+- **Connecting IP**: `CF-Connecting-IP`. Render sits behind Cloudflare, which sets this header and refuses requests that send their own (Cloudflare error 1000), so it can't be forged. Through the web app it is one of Vercel's servers, shared by every visitor, which is why its limit is higher.
+- **Visitor IP**: the `for=` of the `Forwarded` header that the web app's rewrite on Vercel adds; Vercel ignores one sent by the browser. Without it, the connecting IP. `X-Forwarded-For` isn't used: Vercel passes a forged one on.
+- A caller that skips the web app can forge `Forwarded`. The per-email and per-connecting-IP limits still apply to it.
+
+`RATE_LIMITS=off` turns all of this off for the E2E suite; the API refuses to start with it in production.
+
 ## REST API
 
 ### Health
