@@ -102,7 +102,8 @@ function ProjectView({ projectId }: { projectId: string }) {
         <h1>{project.name}</h1>
         <p className="small status-link">
           {project.isPublic ? (
-            <Link href={`/status/${project.slug}`} target="_blank">
+            // No prefetch: it would cache the page before the first check.
+            <Link href={`/status/${project.slug}`} target="_blank" prefetch={false}>
               Public status page: /status/{project.slug}
             </Link>
           ) : (

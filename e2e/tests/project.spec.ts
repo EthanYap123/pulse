@@ -65,6 +65,26 @@ test("a private project has no status page", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Status page not found" })).toBeVisible();
 });
 
+test("a page made private is gone for everyone within two minutes", async ({ page, browser }) => {
+  test.setTimeout(200_000);
+  await signUp(page);
+  const slug = await createProject(page, "Leaving");
+  const visitor = await browser.newContext();
+  const status = await visitor.newPage();
+  await status.goto(`/status/${slug}`);
+  await expect(status.getByRole("heading", { level: 1, name: "Leaving" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Make private" }).click();
+  await expect(page.getByText("Status page is private")).toBeVisible();
+
+  // Nobody looks at the page until its cached copy is past the limit (expireTime in
+  // apps/web/next.config.ts). The very first visitor after that must not see the old copy.
+  await status.waitForTimeout(125_000);
+  const res = await status.goto(`/status/${slug}`);
+  expect(res?.status()).toBe(404);
+  await visitor.close();
+});
+
 test("adds, turns off and deletes an alert channel", async ({ page }) => {
   await signUp(page);
   await createProject(page);
