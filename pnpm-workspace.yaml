@@ -9,3 +9,8 @@ onlyBuiltDependencies:
   - prisma
   - sharp
   - workerd
+
+# Security fixes in dependencies of prisma@7.10.1 (the latest), until Prisma updates them (#78).
+overrides:
+  "effect@<3.22.1": 3.22.4
+  "cross-spawn@>=7.0.0 <7.1.1": 7.1.1
