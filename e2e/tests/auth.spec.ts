@@ -9,7 +9,8 @@ test("signing out ends the session and signing in starts a new one", async ({ pa
   await expect(page.getByText(email)).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/(login)?$/);
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("link", { name: "Create an account" })).toBeVisible();
   await expect(page.getByText(email)).toHaveCount(0);
   await page.goto("/dashboard");
   await expect(page).toHaveURL("/login");

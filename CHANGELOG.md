@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Signing out always lands on the home page. It usually ended up on the sign-in page.
 - A status page nobody had opened for a while showed its next visitor the old copy, however old. Copies older than 2 minutes are no longer served, including for pages made private.
 
 ### Changed

@@ -16,6 +16,7 @@ type AuthContextValue = AuthState & {
   /** True while a request has been waiting more than 3 s: the free API host may be waking up. */
   waking: boolean;
   signIn: (mode: "login" | "signup", email: string, password: string) => Promise<void>;
+  /** Ends the session and loads the home page. */
   signOut: () => Promise<void>;
 };
 
@@ -83,7 +84,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function signOut() {
     await api.post("/auth/logout").catch(() => undefined);
     setSessionHint(false);
-    session.setToken(null);
+    // A full page load, not a state change: going signed-out here would make RequireAuth send
+    // the user to /login first. It also clears the token and everything loaded from memory.
+    window.location.assign("/");
   }
 
   return (
