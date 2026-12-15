@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A status page nobody had opened for a while showed its next visitor the old copy, however old. Copies older than 2 minutes are no longer served, including for pages made private.
+
 ### Changed
 
 - The checker's Durable Objects are created in Asia-Pacific, close to the API, so live status on the dashboard is about 200 ms faster. The first deploy moves them: each shard flushes its old object once, and status pages rebuild themselves on first view.

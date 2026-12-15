@@ -16,11 +16,6 @@ export const uniqueSlug = () => `e2e-${randomUUID().slice(0, 12)}`;
 
 export async function signUp(page: Page): Promise<string> {
   const email = uniqueEmail();
-  // The project page prefetches its status page, which caches it before the first check. A
-  // stale copy can then outlive its 60 s, so without this a visitor would see the old page.
-  await page.route("**/status/**", (route) =>
-    route.request().resourceType() === "fetch" ? route.abort() : route.continue(),
-  );
   await page.goto("/signup");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
