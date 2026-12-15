@@ -9,7 +9,6 @@ import { ThemeControl } from "./ThemeControl";
 
 export function Header() {
   const { status, user, signOut } = useAuth();
-  const router = useRouter();
   return (
     <header className="site-header">
       <Link href={status === "signed_in" ? "/dashboard" : "/"} className="brand">
@@ -21,11 +20,7 @@ export function Header() {
         {status === "signed_in" && (
           <>
             <span className="muted header-email">{user.email}</span>
-            <button
-              type="button"
-              className="button button-quiet"
-              onClick={() => void signOut().then(() => router.push("/"))}
-            >
+            <button type="button" className="button button-quiet" onClick={() => void signOut()}>
               Sign out
             </button>
           </>
