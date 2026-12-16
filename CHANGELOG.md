@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Fixed
 
 - Signing out always lands on the home page. It usually ended up on the sign-in page.
@@ -21,14 +23,13 @@ All notable changes to this project are documented here. The format follows
 ### Security
 
 - Next.js 16.4.6, plus overrides for `effect` 3.22.4 and `cross-spawn` 7.1.1 (pulled in by Prisma), clear every known advisory in production dependencies.
-
 - Rate limits (NFR-08): 5 sign-ups or sign-ins a minute per visitor, 10 sign-in attempts per account in 15 minutes, 30 session refreshes a minute, 60 auth requests a minute per connecting address, and 60 changes a minute per user. Past a limit the API answers 429 with `Retry-After`. See `docs/API.md`.
 - Monitor URLs whose hostnames resolve to private, loopback, link-local or metadata addresses are rejected when a monitor is created or its URL changes. Documentation, 6to4 and IPv4-compatible ranges are now blocked too. See `docs/ARCHITECTURE.md` 3.7.
 
 ### Added
 
 - Playwright E2E suite (`e2e/`) that runs in CI against the built API, checker and web app: sign-up to a live status page, outages and incidents, sessions, tenant isolation, monitors, alert channels and limits.
-- k6 load test for the dashboard API (`load/dashboard.js`) with results in `docs/PERFORMANCE.md`. All read endpoints meet the 300 ms p95 target except the two that fetch live status from the checker (#73).
+- k6 load test for the dashboard API (`load/dashboard.js`) with results in `docs/PERFORMANCE.md`.
 - Rollback procedure for the whole release and for each host (Render, Cloudflare, Vercel, Neon) in `docs/DEPLOYMENT.md`, tried once on production. Measured Neon compute use recorded in `docs/COSTS.md`.
 
 ## [0.4.2] - 2026-11-11
